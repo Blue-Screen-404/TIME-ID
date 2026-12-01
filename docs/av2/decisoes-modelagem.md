@@ -21,9 +21,11 @@
 - **Coesão:** `EmployeeService` executa autenticação/autorização, valida vários dados e sincroniza conta, liderança, perfil facial, endereço, funcionário e auditoria. Há responsabilidades candidatas a extração.
 - **Encapsulamento:** métodos como `AssignLeader` e `UpdateContact` protegem algumas operações de `Employee`, mas vários setters públicos permitem modificar estado sem passar por esses métodos.
 - **Acoplamento:** `EmployeeService` depende diretamente de `Database` e das coleções concretas; a persistência e as verificações entre funcionários são coordenadas no mesmo serviço.
-- **Polimorfismo:** não foi identificado contrato comum com implementações distintas utilizado por esses fluxos.
+- **Polimorfismo:** `IVacationDecision` define o contrato usado pelo fluxo de férias. `ApproveVacationDecision` e `RejectVacationDecision` aplicam transições diferentes e são selecionadas por `WorkspaceController` conforme o status pedido.
 - **Invariantes entre registros:** unicidade e ciclo de liderança dependem da consulta ao conjunto; portanto não podem ser garantidos por uma instância isolada de `Employee`.
+- **Composição:** `Punch` contém `PunchGeolocation` como snapshot serializado em sua própria coluna. O snapshot só nasce e é removido com a marcação.
+- **Proteção de regras:** `Vacation` encapsula transições e períodos; `TimeRecord` encapsula sequência, limite diário e intervalo mínimo. O controller traduz os registros persistidos para esses objetos e persiste somente após a validação.
 
 ## Parecer desta revisão
 
-Aceitar a evolução gradual como estratégia segura de integração. Não considerar a modelagem atual concluída: o objeto de domínio ainda não é a identidade persistida, estados de férias e marcações não são protegidos por comportamento próprio e faltam testes automatizados de regra no nível dos objetos.
+Aceitar a integração gradual: `Staff` e `Leave` permanecem como formatos de persistência/API, enquanto `Employee`, `Vacation` e `TimeRecord` protegem regras antes da gravação. O snapshot `PunchGeolocation` tem ciclo de vida composto com `Punch`; decisões de férias usam polimorfismo efetivo. Os testes de domínio e os scripts HTTP verificam os limites. A separação entre modelo persistido e objetos de domínio continua explícita no diagrama.

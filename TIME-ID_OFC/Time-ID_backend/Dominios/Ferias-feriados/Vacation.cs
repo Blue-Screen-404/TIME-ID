@@ -20,9 +20,10 @@ public class Vacation
     {
         ArgumentNullException.ThrowIfNull(employee);
         if (employee.Id == Guid.Empty || startDate == default || endDate == default ||
-            endDate.Date < startDate.Date)
+            endDate.Date < startDate.Date || (employee.HireDate != default && startDate.Date < employee.HireDate.Date) ||
+            (endDate.Date - startDate.Date).Days >= 14)
         {
-            throw new ArgumentException("Informe colaborador e período válidos.");
+            throw new ArgumentException("Informe colaborador e período válido de 1 a 14 dias, após a admissão.");
         }
 
         var vacation = new Vacation
@@ -38,6 +39,58 @@ public class Vacation
 
         vacation.EnsureNoOverlap(existingVacations);
         return vacation;
+    }
+
+    public static Vacation Reconstitute(Guid id, Employee employee, DateTime startDate, DateTime endDate,
+        VacationStatus status, DateTime requestedAt)
+    {
+        ArgumentNullException.ThrowIfNull(employee);
+        if (id == Guid.Empty || employee.Id == Guid.Empty || startDate == default || endDate == default ||
+            endDate.Date < startDate.Date || !Enum.IsDefined(status))
+        {
+            throw new ArgumentException("Não foi possível restaurar uma solicitação de férias válida.");
+        }
+
+        return new Vacation
+        {
+            Id = id,
+            EmployeeId = employee.Id,
+            Employee = employee,
+            StartDate = startDate.Date,
+            EndDate = endDate.Date,
+            Status = status,
+            RequestedAt = requestedAt == default ? DateTime.UtcNow : requestedAt
+        };
+    }
+
+    public void Reschedule(DateTime startDate, DateTime endDate, IEnumerable<Vacation> existingVacations)
+    {
+        if (Status != VacationStatus.Requested)
+        {
+            throw new InvalidOperationException("Somente solicitações pendentes podem ser alteradas.");
+        }
+
+        ArgumentNullException.ThrowIfNull(existingVacations);
+        if (startDate == default || endDate == default || endDate.Date < startDate.Date ||
+            (Employee.HireDate != default && startDate.Date < Employee.HireDate.Date) ||
+            (endDate.Date - startDate.Date).Days >= 14)
+        {
+            throw new ArgumentException("Informe período válido de 1 a 14 dias, após a admissão.");
+        }
+
+        var candidate = new Vacation
+        {
+            Id = Id,
+            EmployeeId = EmployeeId,
+            Employee = Employee,
+            StartDate = startDate.Date,
+            EndDate = endDate.Date,
+            Status = Status,
+            RequestedAt = RequestedAt
+        };
+        candidate.EnsureNoOverlap(existingVacations);
+        StartDate = candidate.StartDate;
+        EndDate = candidate.EndDate;
     }
 
     public void StartReview()

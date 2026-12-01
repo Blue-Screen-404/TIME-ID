@@ -7,6 +7,10 @@ Esta pasta reúne requisitos verificáveis, modelo textual, decisões de modelag
 - [Especificação e critérios de aceitação](especificacao.md)
 - [Modelo de classes observado](modelo-classes.md)
 - [Análise e decisões de modelagem](decisoes-modelagem.md)
+- [Revisão de alteração funcional e diff](revisao-codigo.md)
+- [Registro de depuração](depuracao.md)
+- [Matriz de rastreabilidade](rastreabilidade.md)
+- [Especificação de alteração para DsCode](especificacao-dscode.md)
 - [Rastreabilidade e auditoria](auditoria.md)
 - [Índice de evidências em JSON](evidencias.json)
 
@@ -18,8 +22,6 @@ O PDF da AV2 define os critérios de avaliação. Este conjunto de documentos n�
 
 ## Pendências que dependem do grupo
 
-- Confirmar se os nomes em `## Integrantes` no README são os nomes completos oficiais exigidos pela disciplina.
-- Selecionar e registrar um defeito real reproduzível com evidências antes/depois; este repositório ainda não contém um registro verificável dessa investigação.
-- Executar os comandos de build e os testes em clone limpo antes da entrega. Esta organização documental não executou testes.
-- Acrescentar cenários automatizados de domínio para regras e invariantes; os testes atuais não cobrem essas regras no nível dos objetos.
-- Atualizar os estados da auditoria somente após verificar as evidências correspondentes.
+- Os nomes foram confirmados pelo grupo nesta execução; confirme novamente se a lista mudar.
+- A suíte HTTP deve ser executada no ambiente de entrega e em clone limpo; confira os resultados registrados na auditoria antes de enviar o trabalho.
+- A especificação para DsCode está preparada, mas não foi executada nesse agente nesta sessão; a auditoria mantém essa limitação explícita.

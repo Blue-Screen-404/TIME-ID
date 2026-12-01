@@ -159,6 +159,8 @@ Esta persistência local foi feita para uma única instância do servidor. Não 
 A arquitetura, a estrutura atual dos diretórios e os procedimentos de build e testes estão documentados em [Arch.md](Arch.md).
 Os artefatos e a auditoria de requisitos da AV2 estão em [docs/av2/](docs/av2/README.md).
 
+Para executar os cenários de domínio e tratamento de falhas da AV2, use `dotnet run --project ./tests/Geolocation/Geolocation.Tests.csproj`. Para as verificações HTTP de CRUD e geolocalização, execute `./scripts/Test-Crud.ps1` e `./scripts/Test-Geolocation.ps1` em um ambiente que permita chamadas HTTP locais.
+
 ### Assistente de dúvidas do TIME-ID
 
 O botão **Ajuda TIME-ID**, no canto inferior direito da área autenticada, abre o chatbot. O backend envia a pergunta, o histórico recente e a documentação do projeto (`Funcionalidades.md`, `Arch.md`, este README e `Roadmap.md`) ao Gemini. A IA responde de forma conversacional e objetiva, sem busca RAG local nem exposição de referências técnicas ao usuário. O conteúdo do roadmap é tratado como planejado, não como implementado. Perguntas fora do escopo ou sem resposta na documentação recebem uma resposta curta explicando que o assistente só conhece o TIME-ID.
@@ -182,4 +184,4 @@ Reinicie o servidor depois de configurar. O modelo padrão é `gemini-3.5-flash-
 
 **Blue-Screen-404** — projeto acadêmico de desenvolvimento de software e gestão de pessoas.
 
-Arthur Ribeiro de Oliveira, Pedro Henrique Cardoso, José Flavio, João pedro Leal, Gabriel Rodrigues
+Arthur Ribeiro de Oliveira, Pedro Henrique Cardoso, José Flavio, João Pedro Leal, Gabriel Rodrigues

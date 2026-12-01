@@ -15,6 +15,23 @@ public class TimeRecord
 
     private TimeRecord() { }
 
+    public static TimeRecord Reconstitute(Employee employee, Guid id, DateTime dateTime, TimeRecordType type)
+    {
+        ArgumentNullException.ThrowIfNull(employee);
+        if (employee.Id == Guid.Empty || id == Guid.Empty || dateTime == default || !Enum.IsDefined(type))
+            throw new ArgumentException("Não foi possível restaurar uma marcação válida.");
+
+        return new TimeRecord
+        {
+            Id = id,
+            Employee = employee,
+            EmployeeId = employee.Id,
+            DateTime = dateTime,
+            Type = type,
+            IsManual = false
+        };
+    }
+
     // Passe o histórico completo disponível; não filtre apenas pelo dia, pois um turno pode atravessar a meia-noite.
     public static TimeRecord Register(Employee employee, DateTime dateTime, TimeRecordType type,
         IEnumerable<TimeRecord> existingRecords)
@@ -73,7 +90,8 @@ public class TimeRecord
     private static void ValidateSequence(IEnumerable<TimeRecord> records)
     {
         TimeRecord? previous = null;
-        foreach (var record in records.OrderBy(r => r.DateTime))
+        var ordered = records.OrderBy(r => r.DateTime).ToList();
+        foreach (var record in ordered)
         {
             if (previous != null && record.DateTime <= previous.DateTime)
             {
@@ -96,6 +114,20 @@ public class TimeRecord
             }
 
             previous = record;
+        }
+
+        foreach (var day in ordered.GroupBy(record => record.DateTime.Date))
+        {
+            if (day.Count() > 4)
+                throw new InvalidOperationException("A jornada permite no máximo quatro marcações por dia.");
+
+            TimeRecord? previousInDay = null;
+            foreach (var record in day)
+            {
+                if (previousInDay is not null && (record.DateTime - previousInDay.DateTime).TotalSeconds < 30)
+                    throw new InvalidOperationException("Aguarde 30 segundos entre as marcações.");
+                previousInDay = record;
+            }
         }
     }
 }

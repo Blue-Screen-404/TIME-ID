@@ -57,7 +57,6 @@ public class WorkspaceController(DataStore store, EmployeeService employees, Dep
     public IActionResult UpdateTeam(Guid id, Team input) => Ok(departments.Save(ActorId, input, id));
     [HttpDelete("departments/{id:guid}")]
     public IActionResult DeleteTeam(Guid id) { departments.Delete(ActorId, id); return Ok(new { deleted = true }); }
-    private static readonly string[] Kinds = { "Entrada", "Início do intervalo", "Retorno do intervalo", "Saída" };
     [HttpPost("live-location")]
     public IActionResult UpdateLiveLocation(TimeId.DTOs.Geolocation.LiveLocationInput input) => Ok(store.Write(db =>
     {
@@ -82,11 +81,22 @@ public class WorkspaceController(DataStore store, EmployeeService employees, Dep
         var staff = StaffById(db, input.EmployeeId); Require(staff.Active, "Funcionário inativo não pode registrar ponto.");
         Require(!db.Vacations.Any(v => v.EmployeeId == staff.Id && v.Status == "Aprovada" && v.Start <= DataStore.Today && v.End >= DataStore.Today), "Funcionário está em férias aprovadas.");
         var day = db.Punches.Where(p => p.EmployeeId == staff.Id && DataStore.Date(p.At) == DataStore.Today).OrderBy(p => p.At).ToList();
-        Require(day.Count < 4, "A jornada de hoje já foi encerrada.");
-        Require(day.Count == 0 || (DateTimeOffset.UtcNow - day[^1].At).TotalSeconds >= 30, "Aguarde 30 segundos antes de registrar outra marcação.");
         var now = DateTimeOffset.UtcNow;
+        var domainEmployee = ToVacationEmployee(staff, db);
+        var history = db.Punches.Where(p => p.EmployeeId == staff.Id).OrderBy(p => p.At)
+            .Select(p => TimeRecord.Reconstitute(domainEmployee, p.Id, LocalPunchTime(p.At), PunchType(p.Kind))).ToList();
+        TimeRecord nextRecord;
+        try
+        {
+            nextRecord = TimeRecord.Register(domainEmployee, LocalPunchTime(now),
+                NextPunchType(day.Count), history);
+        }
+        catch (InvalidOperationException error)
+        {
+            throw new DomainError(400, error.Message);
+        }
         var geolocation = TimeId.Services.PunchGeolocationService.Capture(db, staff, input, now);
-        var punch = new Punch { EmployeeId = staff.Id, Kind = Kinds[day.Count], At = now, Source = "App", Geolocation = geolocation };
+        var punch = new Punch { EmployeeId = staff.Id, Kind = PunchKind(nextRecord.Type), At = now, Source = "App", Geolocation = geolocation };
         if (punch.Kind == "Entrada")
         {
             db.LiveLocations.RemoveAll(x => x.EmployeeId == staff.Id);
@@ -96,6 +106,36 @@ public class WorkspaceController(DataStore store, EmployeeService employees, Dep
         if (punch.Kind == "Saída") db.LiveLocations.RemoveAll(x => x.EmployeeId == staff.Id);
         db.Punches.Add(punch); DataStore.Log(db, actor, "Registrou", "Ponto", $"{staff.Name}: {punch.Kind}"); return punch;
     }));
+
+    private static DateTime LocalPunchTime(DateTimeOffset at) =>
+        TimeZoneInfo.ConvertTime(at, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime;
+
+    private static TimeRecordType PunchType(string kind) => kind switch
+    {
+        "Entrada" => TimeRecordType.Entry,
+        "Início do intervalo" => TimeRecordType.BreakStart,
+        "Retorno do intervalo" => TimeRecordType.BreakEnd,
+        "Saída" => TimeRecordType.Exit,
+        _ => throw new DomainError(400, "Tipo de marcação persistido inválido.")
+    };
+
+    private static TimeRecordType NextPunchType(int count) => count switch
+    {
+        0 => TimeRecordType.Entry,
+        1 => TimeRecordType.BreakStart,
+        2 => TimeRecordType.BreakEnd,
+        3 => TimeRecordType.Exit,
+        _ => throw new DomainError(400, "A jornada de hoje já foi encerrada.")
+    };
+
+    private static string PunchKind(TimeRecordType type) => type switch
+    {
+        TimeRecordType.Entry => "Entrada",
+        TimeRecordType.BreakStart => "Início do intervalo",
+        TimeRecordType.BreakEnd => "Retorno do intervalo",
+        TimeRecordType.Exit => "Saída",
+        _ => throw new DomainError(400, "Tipo de marcação inválido.")
+    };
     [HttpPost("punches/{id:guid}/location-review")]
     public IActionResult ReviewPunchLocation(Guid id, TimeId.DTOs.Geolocation.ReviewPunchLocationRequest input) => Ok(store.Write(db =>
     {
@@ -146,11 +186,85 @@ public class WorkspaceController(DataStore store, EmployeeService employees, Dep
         var leave = id is null ? new Leave() : db.Vacations.FirstOrDefault(v => v.Id == id) ?? throw new DomainError(404, "Férias não encontradas.");
         if (id is not null) Own(actor, leave.EmployeeId);
         if (actor.Role != "Administrador") Require(input.Status == "Solicitada" && leave.Status == "Solicitada", "Somente administradores podem decidir ou alterar férias já analisadas.");
-        Require(input.Start >= staff.HireDate && input.Start >= new DateOnly(2000, 1, 1) && input.End >= input.Start && input.End.DayNumber - input.Start.DayNumber < 14, "As férias devem ter de 1 a 14 dias corridos por solicitação, após a admissão (incluindo início e fim).");
-        Require(input.Status == "Recusada" || !db.Vacations.Any(v => v.Id != leave.Id && v.EmployeeId == input.EmployeeId && v.Status != "Recusada" && v.Start <= input.End && v.End >= input.Start), "Já existem férias solicitadas ou aprovadas neste período.");
-        leave.EmployeeId = input.EmployeeId; leave.Start = input.Start; leave.End = input.End; leave.Status = input.Status; leave.Notes = (input.Notes ?? "").Trim();
+        Require(id is null || leave.EmployeeId == input.EmployeeId, "A solicitação não pode ser transferida para outro funcionário.");
+        Require(input.Start >= new DateOnly(2000, 1, 1), "Informe uma data de início válida.");
+
+        var employee = ToVacationEmployee(staff, db);
+        var existing = db.Vacations.Where(v => v.Id != leave.Id)
+            .Select(v => ToDomainVacation(v, db)).ToList();
+        Vacation vacation;
+        if (id is null)
+        {
+            // Uma solicitação criada já como recusada não reserva o período; aprovações
+            // e solicitações pendentes continuam protegidas contra sobreposição.
+            vacation = GuardVacation(() => Vacation.Request(employee, input.Start.ToDateTime(TimeOnly.MinValue),
+                input.End.ToDateTime(TimeOnly.MinValue), input.Status == "Recusada" ? Array.Empty<Vacation>() : existing));
+        }
+        else
+        {
+            VacationStatus oldStatus = DomainStatus(leave.Status);
+            bool periodChanged = leave.Start != input.Start || leave.End != input.End;
+            Require(oldStatus == VacationStatus.Requested || (!periodChanged && input.Status == leave.Status),
+                "Férias já analisadas não podem ter período ou decisão alterados.");
+            vacation = Vacation.Reconstitute(leave.Id, employee,
+                leave.Start.ToDateTime(TimeOnly.MinValue), leave.End.ToDateTime(TimeOnly.MinValue), oldStatus, DateTime.UtcNow);
+            if (periodChanged)
+                GuardVacation(() => { vacation.Reschedule(input.Start.ToDateTime(TimeOnly.MinValue), input.End.ToDateTime(TimeOnly.MinValue), existing); return true; });
+        }
+
+        if (vacation.Status == VacationStatus.Requested && input.Status is "Aprovada" or "Recusada")
+            GuardVacation(() => { VacationDecisions.ForStatus(input.Status).Apply(vacation, existing); return true; });
+
+        Require(GuardVacation(vacation.GetTotalDays) is >= 1 and <= 14, "As férias devem ter de 1 a 14 dias corridos.");
+        leave.EmployeeId = input.EmployeeId; leave.Start = input.Start; leave.End = input.End;
+        leave.Status = vacation.Status switch { VacationStatus.Approved => "Aprovada", VacationStatus.Rejected => "Recusada", _ => "Solicitada" };
+        leave.Notes = (input.Notes ?? "").Trim();
         if (id is null) db.Vacations.Add(leave);
         DataStore.Log(db, actor, id is null ? "Solicitou" : "Editou", "Férias", $"{staff.Name}: {leave.Start} a {leave.End} — {leave.Status}"); return leave;
+    }
+
+    private static Employee ToVacationEmployee(Staff staff, Database db)
+    {
+        Team team = db.Departments.FirstOrDefault(d => d.Id == staff.DepartmentId) ?? new Team { Id = staff.DepartmentId, Name = "Departamento" };
+        var department = new Department { Id = team.Id, Name = team.Name, Description = team.Description };
+        var position = new Position { Name = string.IsNullOrWhiteSpace(staff.Position) ? "Cargo" : staff.Position };
+        return new Employee
+        {
+            Id = staff.Id,
+            Email = staff.Email,
+            Phone = staff.Phone,
+            RegistrationNumber = staff.Registration,
+            FullName = staff.Name,
+            CPF = staff.Cpf,
+            BirthDate = staff.BirthDate.ToDateTime(TimeOnly.MinValue),
+            HireDate = staff.HireDate.ToDateTime(TimeOnly.MinValue),
+            DepartmentId = department.Id,
+            Department = department,
+            Position = position
+        };
+    }
+
+    private static Vacation ToDomainVacation(Leave leave, Database db)
+    {
+        Staff employee = StaffById(db, leave.EmployeeId);
+        return Vacation.Reconstitute(leave.Id, ToVacationEmployee(employee, db),
+            leave.Start.ToDateTime(TimeOnly.MinValue), leave.End.ToDateTime(TimeOnly.MinValue),
+            DomainStatus(leave.Status), DateTime.UtcNow);
+    }
+
+    private static VacationStatus DomainStatus(string status) => status switch
+    {
+        "Solicitada" => VacationStatus.Requested,
+        "Aprovada" => VacationStatus.Approved,
+        "Recusada" => VacationStatus.Rejected,
+        _ => throw new DomainError(400, "Status de férias persistido inválido.")
+    };
+
+    private static T GuardVacation<T>(Func<T> action)
+    {
+        try { return action(); }
+        catch (ArgumentException error) { throw new DomainError(400, error.Message); }
+        catch (InvalidOperationException error) { throw new DomainError(400, error.Message); }
     }
     [HttpDelete("vacations/{id:guid}")]
     public IActionResult DeleteLeave(Guid id) => Ok(store.Write(db =>

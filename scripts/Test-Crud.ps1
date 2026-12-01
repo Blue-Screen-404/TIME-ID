@@ -5,10 +5,10 @@ $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root "TIME-ID_OFC/Time-ID_backend/TIME-ID_OFC.csproj"
 $testOutput = Join-Path $root "artifacts/crud-tests"
 $dll = Join-Path $testOutput "TIME-ID_OFC.dll"
-$baseUrl = "http://localhost:$Port"
+$baseUrl = "http://127.0.0.1:$Port"
 $testData = Join-Path $root ("artifacts/test-crud-" + [guid]::NewGuid() + ".sqlite")
 $script:serverProcess = $null
-$logPrefix = Join-Path ([System.IO.Path]::GetTempPath()) ("timeid-login-" + [guid]::NewGuid())
+$logPrefix = Join-Path $root ("artifacts/timeid-crud-" + [guid]::NewGuid())
 $script:runNumber = 0
 
 function Start-TestServer {
@@ -104,6 +104,8 @@ try {
     $null = Call-Api "Usuario nao gerencia departamentos" POST /api/workspace/departments @{name='Negado'} $regular 403
     $person = @{name='Pessoa Teste';registration='001';cpf='52998224725';email='usuario@timeid.local';phone='21999990000';birthDate='1990-01-01';hireDate='2020-01-01';departmentId=$team.id;position='Analista';weeklyHours=40;address='Teresopolis';postalCode='25900-000';street='Rua de Teste';number='120';complement='Bloco B';neighborhood='Centro';city='Teresopolis';state='RJ';duties='Apoiar a equipe';rg='123';active=$true;createAccess=$false;accessRole='Usuário'}
     $staff = Call-Api "Criar funcionario e vincular conta" POST /api/workspace/employees $person $admin
+    $invalidCpf = $person.Clone(); $invalidCpf.registration='CPF-INVALIDO'; $invalidCpf.cpf='12345678900'; $invalidCpf.email='cpf-invalido@timeid.local'
+    $null = Call-Api "Recusar CPF com digitos invalidos" POST /api/workspace/employees $invalidCpf $admin 400
     $null = Call-Api "Duplicidade de funcionario" POST /api/workspace/employees $person $admin 400
     $null = Call-Api "Departamento ocupado nao pode ser excluido" DELETE "/api/workspace/departments/$($team.id)" $null $admin 400
     $person.name='Pessoa Editada'
@@ -117,6 +119,14 @@ try {
     $second = Call-Api "Funcionario com nova conta" POST /api/workspace/employees $person2 $admin
     $newSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
     $null = Call-Api "Nova conta pode entrar" POST /api/auth/login @{email='segundo@timeid.local';password='NovaSenha@123'} $newSession
+    $firstDomain = Call-Api "Ler dados de dominio do primeiro funcionario" GET "/api/employees/$($staff.id)" $null $admin
+    $secondDomain = Call-Api "Ler dados de dominio do segundo funcionario" GET "/api/employees/$($second.id)" $null $admin
+    $secondDomain.leaderId = $staff.id
+    $null = Call-Api "Atribuir lider ativo" PUT "/api/employees/$($second.id)" $secondDomain $admin
+    $firstDomain.leaderId = $second.id
+    $null = Call-Api "Recusar ciclo de lideranca" PUT "/api/employees/$($staff.id)" $firstDomain $admin 400
+    $afterCycle = Call-Api "Verificar lideranca apos recusa" GET "/api/employees/$($staff.id)" $null $admin
+    Check ($null -eq $afterCycle.leaderId) 'Ciclo recusado alterou a lideranca existente.'
     $personal = Call-Api "Privacidade entre funcionarios" GET /api/workspace $null $regular
     Check (@($personal.employees).Count -eq 1) 'Dados de outro funcionario expostos.'
     $null = Call-Api "Usuario nao edita funcionarios" PUT "/api/workspace/employees/$($second.id)" $person2 $regular 403
@@ -148,6 +158,10 @@ try {
     $null = Call-Api "Usuario nao aprova ferias" PUT "/api/workspace/vacations/$($leave.id)" $leaveInput $regular 400
     $leave = Call-Api "Admin aprova ferias" PUT "/api/workspace/vacations/$($leave.id)" $leaveInput $admin
     $null = Call-Api "Usuario nao exclui ferias aprovadas" DELETE "/api/workspace/vacations/$($leave.id)" $null $regular 400
+    $today = (Get-Date).ToString('yyyy-MM-dd')
+    $todayLeave = Call-Api "Criar ferias aprovadas para hoje" POST /api/workspace/vacations @{employeeId=$second.id;start=$today;end=$today;status='Aprovada';notes='Teste bloqueio de ponto'} $admin
+    $null = Call-Api "Bloquear ponto durante ferias aprovadas" POST /api/workspace/punches @{employeeId=$second.id} $newSession 400
+    $null = Call-Api "Remover ferias do teste de ponto" DELETE "/api/workspace/vacations/$($todayLeave.id)" $null $admin
     $holiday = Call-Api "Criar feriado" POST /api/workspace/holidays @{name='Feriado teste';date='2027-01-01';scope='Empresa'} $admin
     $holiday = Call-Api "Editar feriado" PUT "/api/workspace/holidays/$($holiday.id)" @{name='Ano novo';date='2027-01-01';scope='Nacional'} $admin
     $null = Call-Api "Usuario nao cria feriados" POST /api/workspace/holidays @{name='Negado';date='2027-01-01'} $regular 403

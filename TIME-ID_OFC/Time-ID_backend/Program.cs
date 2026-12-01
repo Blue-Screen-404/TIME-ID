@@ -101,13 +101,9 @@ public class Program
         app.Use(async (context, next) =>
         {
             if (context.Request.Path.StartsWithSegments("/api")) context.Response.Headers.CacheControl = "no-store";
-            try { await next(context); }
-            catch (DomainError error)
-            {
-                context.Response.StatusCode = error.Status;
-                await context.Response.WriteAsJsonAsync(new { title = error.Message, status = error.Status });
-            }
+            await next(context);
         });
+        app.UseMiddleware<ApiExceptionMiddleware>();
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.UseAuthentication();

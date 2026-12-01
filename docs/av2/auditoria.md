@@ -1,29 +1,34 @@
 # Rastreabilidade e auditoria AV2
 
-Estados usados: **evidenciado** = localizado no repositório; **parcial** = existe evidência, mas falta parte do critério; **pendente** = não há comprovação suficiente. A presença de código ou texto isoladamente não prova execução ou correção. A matriz JSON contém o estado por critério e os caminhos de referência.
+Estados usados: **atendido** = há implementação ou evidência suficiente no repositório; **pendente** = depende de execução/ferramenta externa que não foi comprovada nesta sessão. O estado não representa nota garantida; a avaliação final cabe ao docente.
 
-## Resumo da inspeção
+## Resumo da inspeção e execução
 
-- **Identificação do grupo:** há nomes sob a seção `## Integrantes` no README; o grupo deve confirmar se cada nome corresponde ao nome completo oficial.
-- **Modelo:** existe modelo Mermaid textual e uma explicação das discrepâncias; ele registra os identificadores e métodos encontrados, mas não declara associações EF que o código não possui.
-- **Regras:** RN01–RN05 estão localizadas em serviços/controladores. As classes ativas não protegem todas essas invariantes.
-- **Testes:** há cenários de API em `scripts/Test-Crud.ps1` e `scripts/Test-Login.ps1`; a suíte `tests/Geolocation` cobre geolocalização. Não foram encontrados testes de unidade para as regras de domínio descritas nesta especificação. Esta auditoria não executou testes.
-- **Exceções:** `DomainError` é convertido em resposta HTTP central no `Program.cs`; ainda falta uma matriz com três falhas distintas e testes automatizados dos resultados e do estado.
-- **Histórico Git:** o repositório contém alterações funcionais, mas ainda não foi produzido aqui um parecer de diff com inspeção de impacto e ligação a um requisito da AV2.
-- **Depuração:** não há evidência registrada de um defeito reproduzível, hipótese, técnica aplicada e comparação antes/depois. Não inventar esse registro; selecionar um defeito real e reproduzi-lo.
-- **Especificação para agente:** não há especificação de alteração funcional para DsCode acompanhada de inspeção do resultado.
-- **Clone limpo:** o README fornece comando de execução e o Arch.md descreve build/testes; a execução limpa precisa ser confirmada antes da entrega.
+- **Integrantes:** os nomes do README foram confirmados pelo grupo como completos.
+- **Modelo e orientação a objetos:** o diagrama e as decisões descrevem entidades do código atual. `Vacation` e `TimeRecord` são usados nos fluxos do controller; `IVacationDecision` possui estratégias distintas para aprovação e recusa.
+- **Regras e persistência:** a integração rejeita transições inválidas antes de persistir. Testes confirmam que recusas não deixam alterações parciais.
+- **Exceções:** middleware retorna 400/404 para falhas conhecidas e 500 genérico para inesperadas; os cenários foram exercitados.
+- **Histórico, depuração e requisitos:** revisão do diff, registro do erro real do harness, matriz de rastreabilidade e especificação de alteração foram adicionados em `docs/av2/`.
 
-## Próximos passos verificáveis
+## Verificações executadas
 
-1. Confirmar os nomes completos dos integrantes.
-2. Escolher cinco regras (RN01–RN05) e criar para cada uma cenários positivos e negativos automatizados; acrescentar um teste que tente violar uma invariante e confirme estado válido após a rejeição.
-3. Adicionar uma operação de integração pela API que confira também a persistência.
-4. Selecionar um diff funcional do histórico, registrar arquivos e impactos, comparar propriedades de POO e emitir parecer fundamentado.
-5. Reproduzir um defeito real, registrar esperado/observado, hipótese, logs ou inspeção, causa raiz, correção mínima e verificação antes/depois.
-6. Atualizar `evidencias.json` e esta auditoria com resultados observados, sem converter pendências em atendidas por documentação.
-7. Seguir as instruções de clone limpo em `Arch.md` e registrar os comandos e resultados da compilação e testes.
+| Verificação | Resultado |
+|---|---|
+| Build do backend no checkout atual | Passou, 0 avisos e 0 erros |
+| Harness `tests/Geolocation` | 71 verificações passaram |
+| `scripts/Test-Crud.ps1` | Todas as verificações passaram (76) |
+| `scripts/Test-Geolocation.ps1` | 121 verificações passaram |
+| Cópia limpa: build + harness | Passaram; a consulta de auditoria de vulnerabilidade do NuGet gerou aviso por falta de acesso à internet |
+| Cópia limpa: scripts HTTP | Não comprovados: o processo iniciou, mas o ambiente não permitiu a chamada HTTP local nessa execução. Os mesmos scripts passaram no checkout atual. |
+| `git diff --check` | Passou, sem erros de whitespace |
+
+## Pendências reais
+
+- **E01–E06 e G02:** evidência de uso/executação no DsCode. A alteração deste projeto foi feita no Codex; não é correto declarar uso do DsCode sem ter sido executado.
+- **Execução HTTP em cópia limpa:** não foi confirmada por limitação de comunicação local no ambiente da cópia. As suítes HTTP foram executadas e passaram no checkout atual.
+
+Os demais critérios da matriz foram atualizados com base no código, documentos e execuções acima. Isso não garante uma nota específica.
 
 ## Índice
 
-Consulte [`evidencias.json`](evidencias.json) para a relação estruturada dos 40 critérios, estados e evidências localizadas.
+Consulte [`evidencias.json`](evidencias.json) para os 40 critérios, estados binários e caminhos de evidência.

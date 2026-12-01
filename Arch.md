@@ -118,11 +118,13 @@ O build prepara os modelos faciais e gera os arquivos de produção em `Time-ID_
 
 ## Testes de integração
 
-Os testes automatizados disponíveis são scripts PowerShell localizados em `scripts/`. Execute-os na raiz:
+Os cenários de domínio e tratamento de falhas ficam no harness executável `tests/Geolocation`. Os scripts PowerShell em `scripts/` exercitam os endpoints HTTP, com banco SQLite temporário e verificações após reinício. Execute na raiz:
 
 ```powershell
+dotnet run --project ./tests/Geolocation/Geolocation.Tests.csproj
 ./scripts/Test-Login.ps1
 ./scripts/Test-Crud.ps1
+./scripts/Test-Geolocation.ps1
 ```
 
-Eles compilam o backend, iniciam servidores temporários nas portas 5099 e 5101 e usam arquivos SQLite isolados em `artifacts`. Cobrem login e sessão, perfil, operações CRUD, permissões, validações, relatórios, importação do backup JSON para SQLite, persistência após reinício, senha e autenticação em duas etapas. Os dados da execução normal não são utilizados pelos testes.
+Os scripts compilam o backend, iniciam servidores temporários nas portas 5099, 5101 e 5103 e usam arquivos isolados em `artifacts`. Cobrem login e sessão, perfil, operações CRUD, regras de funcionários, férias e ponto, permissões, relatórios, importação do backup JSON para SQLite, persistência após reinício, senha, autenticação em duas etapas e geolocalização. O harness de domínio verifica transições, invariantes e respostas do middleware. Os dados da execução normal não são utilizados pelos testes.
